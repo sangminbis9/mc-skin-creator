@@ -7,7 +7,8 @@ type Rgb = [number, number, number];
 type VerticalFace = "front" | "right" | "left" | "back";
 type Fabric = "upper" | "lower";
 const fabricTrace = Symbol("outfitFabricTrace");
-type TracedImage = RawImage & { [fabricTrace]?: Map<number, Fabric> };
+const skinTrace = Symbol("outfitSkinTrace");
+type TracedImage = RawImage & { [fabricTrace]?: Map<number, Fabric>; [skinTrace]?: Set<number> };
 
 function rgb(hex: string, fallback: Rgb): Rgb {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -28,22 +29,24 @@ function offset(atlas: RawImage, rect: Rect, x: number, y: number): number {
   return ((rect.y + y) * atlas.width + rect.x + x) * 4;
 }
 
-function put(atlas: TracedImage, rect: Rect, x: number, y: number, color: Rgb, alpha = 255, fabric?: Fabric): void {
+function put(atlas: TracedImage, rect: Rect, x: number, y: number, color: Rgb, alpha = 255, material?: Fabric | "skin"): void {
   if (x < 0 || y < 0 || x >= rect.w || y >= rect.h) return;
   const i = offset(atlas, rect, x, y);
   atlas.rgba.set([color[0], color[1], color[2], alpha], i);
   const trace = atlas[fabricTrace];
   if (trace) {
-    if (fabric) trace.set(i, fabric);
+    if (material && material !== "skin") trace.set(i, material);
     else trace.delete(i);
   }
+  if (material === "skin") atlas[skinTrace]?.add(i);
+  else atlas[skinTrace]?.delete(i);
 }
 
 function clearRect(atlas: RawImage, rect: Rect): void {
   for (let y = 0; y < rect.h; y++) for (let x = 0; x < rect.w; x++) atlas.rgba.fill(0, offset(atlas, rect, x, y), offset(atlas, rect, x, y) + 4);
 }
 
-function fill(atlas: RawImage, rect: Rect, color: Rgb, fabric?: Fabric): void {
+function fill(atlas: RawImage, rect: Rect, color: Rgb, fabric?: Fabric | "skin"): void {
   for (let y = 0; y < rect.h; y++) for (let x = 0; x < rect.w; x++) put(atlas, rect, x, y, color, 255, fabric);
 }
 
@@ -62,7 +65,7 @@ function clearBodyOverlays(atlas: RawImage): void {
   }
 }
 
-function fillBox(atlas: RawImage, box: BoxUV, color: Rgb, fabric?: Fabric): void {
+function fillBox(atlas: RawImage, box: BoxUV, color: Rgb, fabric?: Fabric | "skin"): void {
   for (const face of Object.keys(box) as Array<keyof BoxUV>) fill(atlas, box[face], shade(color, FACE_SHADE[face]), fabric);
 }
 
@@ -157,6 +160,7 @@ function drawNeckline(atlas: RawImage, plan: OutfitPlan, skin: Rgb): void {
   const centerRight = 4;
   const kind = plan.upper.neckline.kind;
   const inner = plan.upper.neckline.innerVisible ? accent : skin;
+  const ownership = plan.upper.neckline.innerVisible ? undefined : "skin";
   if (kind === "high_neck") {
     put(atlas, front, centerLeft, 0, accent);
     put(atlas, front, centerRight, 0, shade(accent, 0.9));
@@ -164,20 +168,20 @@ function drawNeckline(atlas: RawImage, plan: OutfitPlan, skin: Rgb): void {
   }
   const topWidth = Math.max(2, Math.min(6, plan.upper.neckline.width));
   const left = Math.floor((front.w - topWidth) / 2);
-  for (let x = left; x < left + topWidth; x++) put(atlas, front, x, 0, inner);
+  for (let x = left; x < left + topWidth; x++) put(atlas, front, x, 0, inner, 255, ownership);
   if (kind === "v_neck") {
     for (let y = 1; y < Math.min(front.h, plan.upper.neckline.depth); y++) {
-      put(atlas, front, centerLeft, y, inner);
-      if (y < 2) put(atlas, front, centerRight, y, shade(inner, 0.94));
+      put(atlas, front, centerLeft, y, inner, 255, ownership);
+      if (y < 2) put(atlas, front, centerRight, y, shade(inner, 0.94), 255, ownership);
     }
   } else if (["open_collar", "layered", "hood_opening"].includes(kind)) {
     for (let y = 1; y < Math.min(front.h, plan.upper.neckline.depth); y++) {
-      put(atlas, front, centerLeft, y, inner);
-      put(atlas, front, centerRight, y, shade(inner, 0.92));
+      put(atlas, front, centerLeft, y, inner, 255, ownership);
+      put(atlas, front, centerRight, y, shade(inner, 0.92), 255, ownership);
     }
   } else {
-    put(atlas, front, centerLeft, 1, inner);
-    put(atlas, front, centerRight, 1, shade(inner, 0.94));
+    put(atlas, front, centerLeft, 1, inner, 255, ownership);
+    put(atlas, front, centerRight, 1, shade(inner, 0.94), 255, ownership);
   }
 }
 
@@ -241,7 +245,8 @@ function drawTorso(atlas: RawImage, plan: OutfitPlan, skin: Rgb): void {
     for (const face of ["front", "right", "left", "back"] as const) {
       const rect = box[face];
       for (let y = end; y < rect.h; y++) for (let x = 0; x < rect.w; x++)
-        put(atlas, rect, x, y, shade(y < plan.lower.waistRow ? skin : lower, FACE_SHADE[face]));
+        put(atlas, rect, x, y, shade(y < plan.lower.waistRow ? skin : lower, FACE_SHADE[face]), 255,
+          y < plan.lower.waistRow ? "skin" : undefined);
       for (let x = 0; x < rect.w; x++) put(atlas, rect, x, end - 1, shade(base, FACE_SHADE[face] * 0.82));
     }
     fill(atlas, box.bottom, shade(lower, FACE_SHADE.bottom));
@@ -250,7 +255,7 @@ function drawTorso(atlas: RawImage, plan: OutfitPlan, skin: Rgb): void {
 
 function drawSleeve(atlas: RawImage, box: BoxUV, sleeve: OutfitSleevePlan, pattern: OutfitPatternPlan, skin: Rgb, part: "rightArm" | "leftArm"): void {
   const cloth = rgb(sleeve.color, [82, 106, 140]);
-  fillBox(atlas, box, skin);
+  fillBox(atlas, box, skin, "skin");
   for (const face of ["front", "right", "left", "back"] as const) {
     const rect = box[face];
     for (let y = 0; y < Math.min(rect.h, sleeve.terminationRow); y++) for (let x = 0; x < rect.w; x++) put(atlas, rect, x, y, shade(cloth, FACE_SHADE[face]), 255, "upper");
@@ -267,7 +272,7 @@ function drawSleeve(atlas: RawImage, box: BoxUV, sleeve: OutfitSleevePlan, patte
     if (sleeve.terminationRow > 0 && sleeve.terminationRow < rect.h) for (let x = 0; x < rect.w; x++) put(atlas, rect, x, sleeve.terminationRow - 1, shade(sleeve.cuff ? rgb(sleeve.cuff.color, cloth) : cloth, FACE_SHADE[face] * 0.76));
   }
   fill(atlas, box.top, shade(cloth, FACE_SHADE.top));
-  fill(atlas, box.bottom, shade(skin, FACE_SHADE.bottom));
+  fill(atlas, box.bottom, shade(skin, FACE_SHADE.bottom), "skin");
 }
 
 /** The raised cue occupies the same material interval as the base cloth.
@@ -293,7 +298,7 @@ function drawLower(atlas: RawImage, plan: OutfitPlan, skin: Rgb): void {
       const rect = box[face];
       const garmentEnd = Math.min(rect.h, plan.lower.garmentRows);
       const shoeStart = Math.max(garmentEnd, rect.h - plan.lower.shoeRows);
-      for (let y = garmentEnd; y < shoeStart; y++) for (let x = 0; x < rect.w; x++) put(atlas, rect, x, y, shade(skin, FACE_SHADE[face]));
+      for (let y = garmentEnd; y < shoeStart; y++) for (let x = 0; x < rect.w; x++) put(atlas, rect, x, y, shade(skin, FACE_SHADE[face]), 255, "skin");
       const viewerSide = part === "rightLeg" ? "left" : "right";
       const legwearApplies = plan.lower.legwear.kind !== "none" && (plan.lower.legwear.asymmetry === "both" || plan.lower.legwear.asymmetry === viewerSide || plan.lower.legwear.asymmetry === "none");
       if (legwearApplies) {
@@ -573,7 +578,8 @@ export function renderOutfitOverlayStencil(plan: OutfitPlan): RawImage {
  * matching-color print, seam, cuff or skin pixel is still not base fabric. */
 export function renderOutfitFabricFoundation(plan: OutfitPlan, skin: string) {
   const fabric = new Map<number, Fabric>();
-  const atlas: TracedImage = { width: ATLAS_SIZE, height: ATLAS_SIZE, rgba: new Uint8Array(ATLAS_SIZE ** 2 * 4), [fabricTrace]: fabric };
+  const exposedSkin = new Set<number>();
+  const atlas: TracedImage = { width: ATLAS_SIZE, height: ATLAS_SIZE, rgba: new Uint8Array(ATLAS_SIZE ** 2 * 4), [fabricTrace]: fabric, [skinTrace]: exposedSkin };
   applyOutfitPlan(atlas, plan, skin);
-  return { atlas, fabric };
+  return { atlas, fabric, exposedSkin };
 }

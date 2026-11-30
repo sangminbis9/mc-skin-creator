@@ -18,6 +18,8 @@ const BASE_RECTS = Object.values(CLASSIC_LAYOUT).flatMap((layout) =>
 );
 
 export type Tool = "pen" | "eraser" | "picker";
+export type OutfitSelection = { id: string; underlay: Uint8ClampedArray };
+type Snapshot = { image: ImageData; outfit: OutfitSelection | null };
 
 const MAX_HISTORY = 60;
 
@@ -27,10 +29,11 @@ export class SkinDocument {
   private ctx: CanvasRenderingContext2D;
   /** AI 생성 원본 — 지우개는 base 레이어를 원본으로 되돌린다 */
   private original: ImageData;
-  private undoStack: ImageData[] = [];
-  private redoStack: ImageData[] = [];
+  private undoStack: Snapshot[] = [];
+  private redoStack: Snapshot[] = [];
+  private outfit: OutfitSelection | null = null;
   private listeners = new Set<() => void>();
-  private strokeSnapshot: ImageData | null = null;
+  private strokeSnapshot: Snapshot | null = null;
   private strokeChanged = false;
 
   constructor(source: HTMLCanvasElement, hints: VariationHints = {}) {
@@ -67,14 +70,21 @@ export class SkinDocument {
     return this.snapshot().data;
   }
 
+  getOutfit(): OutfitSelection | null {
+    return this.outfit && { id: this.outfit.id, underlay: this.outfit.underlay.slice() };
+  }
+
   /** Commit an entire draft as a single undoable edit. */
-  applyComposition(pixels: Uint8ClampedArray): void {
+  applyComposition(pixels: Uint8ClampedArray, outfit?: OutfitSelection | null): void {
     if (pixels.length !== ATLAS_SIZE * ATLAS_SIZE * 4)
       throw new Error("Invalid skin dimensions");
     this.endStroke();
     const before = this.snapshot();
-    if (before.data.every((value, i) => value === pixels[i])) return;
-    this.undoStack.push(before);
+    const nextOutfit = outfit === undefined ? this.outfit : outfit;
+    if (before.data.every((value, i) => value === pixels[i]) && nextOutfit?.id === this.outfit?.id
+      && (!this.outfit || this.outfit.underlay.every((v, i) => v === nextOutfit?.underlay[i]))) return;
+    this.undoStack.push({ image: before, outfit: this.outfit });
+    this.outfit = nextOutfit && { id: nextOutfit.id, underlay: nextOutfit.underlay.slice() };
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
     const next = this.ctx.createImageData(ATLAS_SIZE, ATLAS_SIZE);
@@ -86,7 +96,7 @@ export class SkinDocument {
   // ---------- 스트로크 단위 히스토리 ----------
 
   beginStroke(): void {
-    this.strokeSnapshot = this.snapshot();
+    this.strokeSnapshot = { image: this.snapshot(), outfit: this.outfit };
     this.strokeChanged = false;
   }
 
@@ -117,8 +127,9 @@ export class SkinDocument {
     if (!prev) {
       return;
     }
-    this.redoStack.push(this.snapshot());
-    this.ctx.putImageData(prev, 0, 0);
+    this.redoStack.push({ image: this.snapshot(), outfit: this.outfit });
+    this.outfit = prev.outfit;
+    this.ctx.putImageData(prev.image, 0, 0);
     this.notify();
   }
 
@@ -127,8 +138,9 @@ export class SkinDocument {
     if (!next) {
       return;
     }
-    this.undoStack.push(this.snapshot());
-    this.ctx.putImageData(next, 0, 0);
+    this.undoStack.push({ image: this.snapshot(), outfit: this.outfit });
+    this.outfit = next.outfit;
+    this.ctx.putImageData(next.image, 0, 0);
     this.notify();
   }
 

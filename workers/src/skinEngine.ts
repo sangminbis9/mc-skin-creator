@@ -18,6 +18,7 @@ import { CLASSIC_LAYOUT } from "./uvLayout";
 import { sculptStylizedHair, sculptWrappedHair } from "./stylizedHairArt";
 import { applyPublicClothFinish, PUBLIC_CLOTH_POLICY } from "./publicClothFinish";
 import { PUBLIC_LEGWEAR_POLICY } from "./outfitIdentity";
+import { outfitSkinMask } from "./outfitSetOwnership";
 export const SKIN_ENGINE_VERSION = "reference-engine-20261127-rear-locks-v27";
 
 export function photoHeadForRender(style: FaceStyle, observation: PhotoAnalysis, drape: readonly PhotoDrapeCell[],
@@ -65,7 +66,8 @@ export function renderSkinEngine(source: RawImage, plan: SkinPlan, observation: 
       drape, fixedTemplate ? undefined : rendered.craftPlan?.execution.surfaces);
   }
   if (!validateFinalAtlas(atlas).ok) return { ok: false as const, reason: "source_atlas_invalid" as const, renderAttempts: rendered.summary.renderAttempts };
-  return { ...rendered, atlas, fixedHairMask: drape && nameMcHairMask(style, drape, NAMEMC_HEAD_FINISH, geometry, (observation.visibleRegions.hair || observation.visibleRegions.face) ? observation.appearanceDetail : undefined), summary: presentation === undefined ? rendered.summary : {
+  return { ...rendered, atlas, fixedHairMask: drape && nameMcHairMask(style, drape, NAMEMC_HEAD_FINISH, geometry, (observation.visibleRegions.hair || observation.visibleRegions.face) ? observation.appearanceDetail : undefined),
+    outfitSkinMask: drape && outfitSkinMask(atlas, plan, style.skinTone ?? "#d39e80"), summary: presentation === undefined ? rendered.summary : {
     ...rendered.summary, headFinish: { policy: fixedTemplate ? NAMEMC_HEAD_FINISH : COVERED_HEAD_FINISH, presentation }, garmentFinish: PUBLIC_CLOTH_POLICY,
     ...(plan.outfitPlan.lower.legwear.startRow !== undefined ? { legwearFinish: PUBLIC_LEGWEAR_POLICY } : {}),
   }, engine: { version: SKIN_ENGINE_VERSION,

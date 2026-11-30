@@ -1,0 +1,7 @@
+.outfit-set-picker { display: grid; gap: 8px; min-width: 0; }
+.outfit-set-picker .px-subtitle { margin: 0; font-size: 12px; }
+.outfit-set-category { display: flex; align-items: center; gap: 8px; font-size: .82rem; }
+.outfit-set-category select { font: inherit; color: inherit; border: 1px solid currentColor; background: transparent; border-radius: 5px; padding: 4px 7px; }
+.variation-panel .outfit-set-grid { grid-auto-columns: minmax(84px, 1fr); }
+.variation-panel .outfit-set-card img { width: 36px; height: 72px; object-fit: contain; image-rendering: pixelated; }
+.variation-panel .outfit-set-card small { font-size: .62rem; }

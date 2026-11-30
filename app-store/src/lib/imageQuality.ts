@@ -145,23 +145,35 @@ export interface PreparedPhotoUpload {
   generationDataUrl: string;
 }
 
-export async function preparePhotoForUpload(
+export function preparePhotoForUpload(source: string | File): Promise<PreparedPhotoUpload> {
+  return prepareRotatedPhotoForUpload(source, 0);
+}
+
+export async function prepareRotatedPhotoForUpload(
   source: string | File,
+  quarterTurns: number,
 ): Promise<PreparedPhotoUpload> {
   const dataUrl =
     typeof source === "string" ? source : await fileToDataUrl(source);
   const image = await loadImage(dataUrl);
+  const turns = (quarterTurns % 4 + 4) % 4;
   const render = (maxSide: number): string => {
     const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
     const width = Math.max(1, Math.round(image.width * scale));
     const height = Math.max(1, Math.round(image.height * scale));
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = turns % 2 ? height : width;
+    canvas.height = turns % 2 ? width : height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("사진을 압축하지 못했어요. 다른 브라우저에서 Try again해 주세요.");
-    context.drawImage(image, 0, 0, width, height);
-    try { return boundedJpeg(canvas); }
+    try {
+      if (turns) {
+        context.translate(canvas.width / 2, canvas.height / 2);
+        context.rotate(turns * Math.PI / 2);
+        context.drawImage(image, -width / 2, -height / 2, width, height);
+      } else context.drawImage(image, 0, 0, width, height);
+      return boundedJpeg(canvas);
+    }
     finally { canvas.width = 0; canvas.height = 0; }
   };
   try {

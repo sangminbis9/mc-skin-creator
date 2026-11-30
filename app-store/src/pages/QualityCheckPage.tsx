@@ -10,12 +10,14 @@ import { PixelButton } from "../components/pixel/PixelButton";
 import { PixelPanel } from "../components/pixel/PixelPanel";
 import {
   checkImageQuality,
+  prepareRotatedPhotoForUpload,
+  type PreparedPhotoUpload,
   type QualityCheckResult,
 } from "../lib/imageQuality";
 
 interface QualityCheckPageProps {
   photoDataUrl: string;
-  onContinue: () => void;
+  onContinue: (corrected?: PreparedPhotoUpload) => void;
   onReselect: () => void;
 }
 
@@ -26,6 +28,23 @@ export function QualityCheckPage({
 }: QualityCheckPageProps) {
   const { t } = useLanguage();
   const [result, setResult] = useState<QualityCheckResult | null>(null);
+  const [rotation, setRotation] = useState<{ turns: number; photo?: PreparedPhotoUpload }>({ turns: 0 });
+  const [rotating, setRotating] = useState(false);
+  const [rotateError, setRotateError] = useState(false);
+
+  async function rotatePhoto() {
+    setRotating(true);
+    setRotateError(false);
+    const turns = (rotation.turns + 1) % 4;
+    try {
+      const photo = turns ? await prepareRotatedPhotoForUpload(photoDataUrl, turns) : undefined;
+      setRotation({ turns, photo });
+    } catch {
+      setRotateError(true);
+    } finally {
+      setRotating(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +87,13 @@ export function QualityCheckPage({
       </p>
 
       <div style={{ textAlign: "center" }}>
-        <img src={photoDataUrl} alt={t("quality.selected")} className="quality-photo" />
+        <img src={rotation.photo?.analysisDataUrl ?? photoDataUrl} alt={t("quality.selected")} className="quality-photo" />
+        <div>
+          <PixelButton variant="ghost" disabled={rotating} onClick={rotatePhoto}>
+            {t("quality.rotate")}
+          </PixelButton>
+          {rotateError && <p role="alert" className="px-subtitle">{t("quality.rotateError")}</p>}
+        </div>
       </div>
 
       <div style={{ textAlign: "center" }}>{badge}</div>
@@ -92,7 +117,7 @@ export function QualityCheckPage({
       <div className="px-spacer" />
 
       {result.verdict !== "fail" && (
-        <PixelButton onClick={onContinue}>
+        <PixelButton disabled={rotating} onClick={() => onContinue(rotation.photo)}>
           {result.verdict === "warn" ? t("quality.anyway") : t("quality.generate")}
         </PixelButton>
       )}

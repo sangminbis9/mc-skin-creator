@@ -34,6 +34,7 @@ export type SleeveLength = "short" | "long";
 export interface SkinFeatures {
   /** Optional 4096-bit atlas mask for colour-only fixed-template wardrobe edits. */
   fixedHairMask?: string;
+  outfitSkinMask?: string;
   skinTone: string;
   hairColor: string;
   hairstyle: Hairstyle;
@@ -121,6 +122,8 @@ export function normalizeFeatures(raw: Partial<SkinFeatures>): SkinFeatures {
   return {
     ...(typeof raw.fixedHairMask === "string" && /^[A-Za-z0-9+/]{683}=$/.test(raw.fixedHairMask)
       ? { fixedHairMask: raw.fixedHairMask } : {}),
+    ...(typeof raw.outfitSkinMask === "string" && /^[A-Za-z0-9+/]{683}=$/.test(raw.outfitSkinMask)
+      ? { outfitSkinMask: raw.outfitSkinMask } : {}),
     skinTone: hex(raw.skinTone, "#e8b98f"),
     hairColor: hex(raw.hairColor, "#2f2118"),
     hairstyle: oneOf(

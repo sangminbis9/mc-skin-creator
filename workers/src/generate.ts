@@ -168,7 +168,9 @@ async function renderPrimaryBaseline(analysis: PhotoAnalysis, neuronsSpent: numb
   mark("png_finished");
   return { status: 200, success: true, neuronsSpent, body: {
     ok: true, quality: analysis.quality,
-    features: styled.fixedHairMask ? { ...features, fixedHairMask: styled.fixedHairMask } : features,
+    features: { ...features,
+      ...(styled.fixedHairMask ? { fixedHairMask: styled.fixedHairMask } : {}),
+      ...(styled.outfitSkinMask ? { outfitSkinMask: styled.outfitSkinMask } : {}) },
     analysis: summary, skinPngBase64,
     generationMode: "procedural_fallback", fallbackReason: "reliability_baseline",
   } };

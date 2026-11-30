@@ -9,6 +9,8 @@ import { PixelButton } from "../components/pixel/PixelButton";
 import { PixelPanel } from "../components/pixel/PixelPanel";
 import {
   checkImageQuality,
+  prepareRotatedPhotoForUpload,
+  type PreparedPhotoUpload,
   type QualityCheckResult,
 } from "../lib/imageQuality";
 import { SKIN_PRESENTATIONS, type SkinPresentation } from "../lib/skinPresentation";
@@ -17,7 +19,7 @@ interface QualityCheckPageProps {
   photoDataUrl: string;
   presentation: SkinPresentation;
   onPresentationChange: (value: SkinPresentation) => void;
-  onContinue: () => void;
+  onContinue: (corrected?: PreparedPhotoUpload) => void;
   onReselect: () => void;
 }
 
@@ -29,6 +31,23 @@ export function QualityCheckPage({
   onReselect,
 }: QualityCheckPageProps) {
   const [result, setResult] = useState<QualityCheckResult | null>(null);
+  const [rotation, setRotation] = useState<{ turns: number; photo?: PreparedPhotoUpload }>({ turns: 0 });
+  const [rotating, setRotating] = useState(false);
+  const [rotateError, setRotateError] = useState(false);
+
+  async function rotatePhoto() {
+    setRotating(true);
+    setRotateError(false);
+    const turns = (rotation.turns + 1) % 4;
+    try {
+      const photo = turns ? await prepareRotatedPhotoForUpload(photoDataUrl, turns) : undefined;
+      setRotation({ turns, photo });
+    } catch {
+      setRotateError(true);
+    } finally {
+      setRotating(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +90,13 @@ export function QualityCheckPage({
       </p>
 
       <div style={{ textAlign: "center" }}>
-        <img src={photoDataUrl} alt="Your selected photo" className="quality-photo" />
+        <img src={rotation.photo?.analysisDataUrl ?? photoDataUrl} alt="Your selected photo" className="quality-photo" />
+        <div>
+          <PixelButton variant="ghost" disabled={rotating} onClick={rotatePhoto}>
+            Rotate photo 90°
+          </PixelButton>
+          {rotateError && <p role="alert" className="px-subtitle">Could not rotate the photo. Try again.</p>}
+        </div>
       </div>
 
       <div style={{ textAlign: "center" }}>{badge}</div>
@@ -111,7 +136,7 @@ export function QualityCheckPage({
       <div className="px-spacer" />
 
       {result.verdict !== "fail" && (
-        <PixelButton onClick={onContinue}>
+        <PixelButton disabled={rotating} onClick={() => onContinue(rotation.photo)}>
           {result.verdict === "warn" ? "Generate anyway" : "Generate my skin"}
         </PixelButton>
       )}

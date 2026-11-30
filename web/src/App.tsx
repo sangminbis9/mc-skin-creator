@@ -139,7 +139,10 @@ function App() {
           photoDataUrl={photo.analysisDataUrl}
           presentation={presentation}
           onPresentationChange={setPresentation}
-          onContinue={() => setStep("generating")}
+          onContinue={(corrected) => {
+            if (corrected) setPhotos(([ , ...references]) => [corrected, ...references]);
+            setStep("generating");
+          }}
           onReselect={resetToUpload}
         />
       )}

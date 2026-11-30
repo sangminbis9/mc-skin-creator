@@ -31,6 +31,11 @@ it("requires scoped appearance details in the same provider call and paints them
   const wire = s.run.mock.calls[0][1] as { response_format: { json_schema: { schema: { required: string[] } } } };
   expect(wire.response_format.json_schema.schema.required).toContain("appearanceDetail");
   expect(result.body).not.toHaveProperty("analysis");
+  for (const mask of [result.body.features?.fixedHairMask, result.body.features?.outfitSkinMask]) {
+    expect(mask).toBeTruthy();
+    expect(base64ToBytes(mask!)).toHaveLength(512);
+  }
+  expect(base64ToBytes(result.body.features!.outfitSkinMask!).some(byte => byte !== 0)).toBe(true);
   const atlas = await decodePng(base64ToBytes(result.body.skinPngBase64!));
   const top = CLASSIC_LAYOUT.head.base.top, i = ((top.y + 3) * 64 + top.x + 3) * 4;
   expect(atlas.rgba[i + 1] - atlas.rgba[i]).toBeGreaterThan(35);

@@ -6,6 +6,7 @@ import {
 
 export interface VariationHints {
   fixedHairMask?: string;
+  outfitSkinMask?: string;
   hairColor?: string;
   skinTone?: string;
   hat?: string;

@@ -17,6 +17,7 @@ import { buildPhotoDrape } from "../../src/photoHairFinish";
 import { photoHeadForRender, renderNameMcPresentation } from "../../src/skinEngine";
 import { applyCoveredHeadFinish, COVERED_HEAD_FINISH } from "../../src/coveredHeadFinish";
 import { applyPublicClothFinish, PUBLIC_CLOTH_POLICY } from "../../src/publicClothFinish";
+import { outfitSkinMask } from "../../src/outfitSetOwnership";
 import { PUBLIC_LEGWEAR_POLICY } from "../../src/outfitIdentity";
 import { repairSkinIntegrity } from "../../../shared/skinIntegrity";
 import { composeReferenceStyleAtlas } from "../../src/referenceStyleRenderer";
@@ -151,7 +152,8 @@ export async function captureCurrentDefaultPropagation(input: {
           usesAdaptiveHeadPolicy(nameMcPolicy) ? photoHeadForRender(style, a, drape, presentation, nameMcPolicy) : undefined,
           a.visibleRegions.hair || a.visibleRegions.face ? a.appearanceDetail : undefined);
       }
-      if (!summaryFields.every(k => same(a[k], summary[k])) || !same(plan, summary.skinPlan) || !same(features, input.body.features)) continue;
+      const { outfitSkinMask: skinOwnership, ...responseFeatures } = object(input.body.features);
+      if (!summaryFields.every(k => same(a[k], summary[k])) || !same(plan, summary.skinPlan) || !same(features, responseFeatures)) continue;
       if (input.replayMode === "parameters_only") {
         // Audit-only bounded verification: exact observed normalization, plan
         // and features license these derived parameters, NOT an atlas claim.
@@ -227,6 +229,8 @@ export async function captureCurrentDefaultPropagation(input: {
       }
       if (reproduced.width !== atlas.width || reproduced.height !== atlas.height
         || reproduced.rgba.length !== atlas.rgba.length || !reproduced.rgba.every((v, i) => v === atlas.rgba[i])) continue;
+      if (skinOwnership !== undefined && (!isNameMcFinishPolicy(finish.policy)
+        || skinOwnership !== outfitSkinMask(reproduced, plan, style.skinTone ?? "#d39e80"))) continue;
       const parameters = { features, faceStyle: style,
         familyDesign: chosen ? { face: FACE_STYLE_TEMPLATES[chosen.face.family],
           hair: chosen.hair.family === "preserve_existing" ? null : HAIR_STYLE_TEMPLATES[chosen.hair.family],

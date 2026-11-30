@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { SkinDocument } from "../editor/editorState";
 import { CLASSIC_LAYOUT, pixelsToSkinCanvas } from "../lib/skinAtlas";
 import { renderSkinPortrait } from "../lib/skinPortrait";
@@ -10,6 +10,8 @@ import {
   type VariationRegion,
 } from "../lib/skinVariations";
 import { PixelButton } from "./pixel/PixelButton";
+import { getOutfitArt, OutfitSetPicker } from "./OutfitSetPicker";
+import { composeOutfit, readOutfitMask, retainOutfitIdentity } from "../../shared/outfitSetTexture";
 
 const REGIONS: { id: VariationRegion; label: string }[] = [
   { id: "head", label: "머리" },
@@ -86,27 +88,32 @@ export function SkinVariationPicker({
 }) {
   const [session] = useState(() => {
     const current = doc.getPixels();
+    const worn = doc.getOutfit();
+    const skin = readOutfitMask(doc.variationHints.outfitSkinMask);
+    const hair = readOutfitMask(doc.variationHints.fixedHairMask);
+    const base = worn ? retainOutfitIdentity(replaceSkinRegion(worn.underlay, current, "head"), current, skin, hair) : current;
     const options = createSkinVariations(
       doc.getOriginalPixels(),
-      current,
+      base,
       doc.variationHints,
     );
-    return { current, options };
+    return { current, base, options, skin, hair, worn };
   });
-  const [region, setRegion] = useState<VariationRegion>("head");
+  const [region, setRegion] = useState<VariationRegion | "outfit">("head");
   const view: ThumbnailView = "front";
   const images = useMemo(
     () =>
-      session.options[region].map((option) => thumbnail(option, region, view)),
+      region === "outfit" ? [] : session.options[region].map((option) => thumbnail(option, region, view)),
     [session, region, view],
   );
-  const [selected, setSelected] = useState<Record<VariationRegion, string>>({
+  const [selected, setSelected] = useState<Record<VariationRegion, string> & { outfit: string | null }>({
     head: "current",
     upper: "current",
     lower: "current",
+    outfit: session.worn?.id ?? null,
   });
-  const compose = (choices: typeof selected) =>
-    REGIONS.reduce(
+  const compose = useCallback((choices: typeof selected) => {
+    const separated = REGIONS.reduce(
       (pixels, { id }) =>
         replaceSkinRegion(
           pixels,
@@ -114,8 +121,21 @@ export function SkinVariationPicker({
             .pixels,
           id,
         ),
-      session.current,
+      session.base,
     );
+    const underlay = retainOutfitIdentity(separated, session.base, session.skin, session.hair, true);
+    const art = choices.outfit && getOutfitArt(choices.outfit);
+    if (!art || !choices.outfit) return { pixels: underlay, outfit: null };
+    // Opening an existing set or changing just the head retains manual
+    // costume edits; new sets are always composed from the stored clothing.
+    if (choices.outfit === session.worn?.id && choices.upper === "current" && choices.lower === "current")
+      return { pixels: replaceSkinRegion(session.current, underlay, "head"), outfit: { id: choices.outfit, underlay } };
+    const dressed = composeOutfit(underlay, art, session.skin, session.hair);
+    return { pixels: dressed.pixels, outfit: dressed.issue ? null : { id: choices.outfit, underlay } };
+  }, [session]);
+  const { head, upper, lower } = selected;
+  const outfitBase = useMemo(() => compose({ head, upper, lower, outfit: null }).pixels,
+    [compose, head, upper, lower]);
   const selectedLabels = useMemo(
     () =>
       REGIONS.map(
@@ -127,7 +147,7 @@ export function SkinVariationPicker({
   );
   const choose = (next: typeof selected) => {
     setSelected(next);
-    onPreview(pixelsToSkinCanvas(compose(next)));
+    onPreview(pixelsToSkinCanvas(compose(next).pixels));
   };
 
   return (
@@ -143,8 +163,14 @@ export function SkinVariationPicker({
             {label}
           </button>
         ))}
+        <button type="button" aria-pressed={region === "outfit"} onClick={() => setRegion("outfit")}>
+          세트 의상
+        </button>
       </div>
-      <div
+      {region === "outfit" ? <OutfitSetPicker locale="ko"
+        current={outfitBase} skin={session.skin} hair={session.hair}
+        selected={selected.outfit} choose={outfit => choose({ ...selected, outfit })} />
+      : <div
         key={region}
         className="variation-grid"
         aria-label={`${REGIONS.find(({ id }) => id === region)!.label} 후보`}
@@ -157,14 +183,14 @@ export function SkinVariationPicker({
             disabled={Boolean(option.disabledReason)}
             title={option.disabledReason ?? option.description}
             aria-pressed={selected[region] === option.id}
-            onClick={() => choose({ ...selected, [region]: option.id })}
+            onClick={() => choose({ ...selected, [region]: option.id, outfit: region === "head" ? selected.outfit : null })}
           >
             <img src={images[index]} alt="" width={80} height={80} />
             <span>{option.label}</span>
             {option.disabledReason && <small>변형 제한</small>}
           </button>
         ))}
-      </div>
+      </div>}
       <p className="sr-only" role="status">
         {selectedLabels}
       </p>
@@ -172,7 +198,7 @@ export function SkinVariationPicker({
         className="studio-text-btn"
         type="button"
         onClick={() =>
-          choose({ head: "original", upper: "original", lower: "original" })
+          choose({ head: "original", upper: "original", lower: "original", outfit: null })
         }
       >
         전체 생성 원본으로 보기
@@ -183,7 +209,8 @@ export function SkinVariationPicker({
         </PixelButton>
         <PixelButton
           onClick={() => {
-            doc.applyComposition(compose(selected));
+            const draft = compose(selected);
+            doc.applyComposition(draft.pixels, draft.outfit);
             onClose(true);
           }}
         >

@@ -7,6 +7,7 @@ import {
   varyOriginalHair,
   type VariationHints,
 } from "./hairVariations";
+import { createFixedHairReliefs, preserveFixedTorsoHair, readFixedHairMask } from "./fixedHairRelief";
 import { makeWardrobe, TOP_STYLES, BOTTOM_STYLES } from "./wardrobeVariations";
 
 export type VariationRegion = "head" | "upper" | "lower";
@@ -55,6 +56,14 @@ export function createSkinVariations(
   check(original);
   check(current);
   const analysis = analyzeHair(original, hints);
+  const fixedHairMask = readFixedHairMask(hints.fixedHairMask);
+  const relief = fixedHairMask && createFixedHairReliefs(original, current, fixedHairMask,
+    hints.hairstyle === "bald" || hints.hairstyle === "buzz" || Boolean(hints.hat && hints.hat !== "none"));
+  const labels = {
+    light: ["wardrobe.relief.light", "wardrobe.relief.light.description"],
+    full: ["wardrobe.relief.full", "wardrobe.relief.full.description"],
+    tidy: ["wardrobe.relief.tidy", "wardrobe.relief.tidy.description"],
+  } as const;
   const initial = (): SkinVariation[] => [
     {
       id: "current",
@@ -72,7 +81,10 @@ export function createSkinVariations(
   return {
     head: [
       ...initial(),
-      ...HAIR_FINISHES.map<SkinVariation>(({ id, label, description }) => {
+      ...(relief ? relief.map<SkinVariation>(({ style, pixels, available }) => ({
+        id: `relief-${style}`, label: labels[style][0], description: labels[style][1], pixels,
+        disabledReason: available ? undefined : "wardrobe.volumeLimit",
+      })) : HAIR_FINISHES.map<SkinVariation>(({ id, label, description }) => {
         const pixels = varyOriginalHair(original, id, analysis);
         const changesVolume = analysis.nodes.some(
           (n) => n.layer === "overlay" && pixels[n.i + 3] !== original[n.i + 3],
@@ -105,13 +117,14 @@ export function createSkinVariations(
               ? "wardrobe.volumeLimit"
               : undefined),
         };
-      }),
+      })),
     ],
     upper: [
       ...initial(),
       ...TOP_STYLES.map((style) => {
         const pixels = makeWardrobe(original, "upper", style, analysis.skin);
-        preserveDrapedHair(pixels, original, analysis);
+        if (fixedHairMask) preserveFixedTorsoHair(pixels, original, fixedHairMask);
+        else preserveDrapedHair(pixels, original, analysis);
         return { ...style, pixels };
       }),
     ],

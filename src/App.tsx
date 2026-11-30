@@ -123,7 +123,10 @@ function App() {
       {step === "quality" && photo && (
         <QualityCheckPage
           photoDataUrl={photo.analysisDataUrl}
-          onContinue={() => setStep("generating")}
+          onContinue={(corrected) => {
+            if (corrected) setPhotos(([ , ...references]) => [corrected, ...references]);
+            setStep("generating");
+          }}
           onReselect={resetToUpload}
         />
       )}
