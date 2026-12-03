@@ -56,6 +56,8 @@ Get-Content -Raw -LiteralPath 'AuthKey_<KEY_ID>.p8' | Set-Clipboard
 
 ## 5. 첫 업로드와 iPhone 설치
 
+TestFlight 워크플로는 GitHub의 [`xcode-27` 러너](https://github.com/actions/runner-images#available-images)를 사용합니다. Xcode와 iOS SDK가 모두 27 이상인지 아카이브 전에 확인합니다. 이 빌드 도구 요구사항은 앱의 최소 지원 버전(iOS 15)을 바꾸지 않습니다.
+
 1. GitHub **Actions → App Store TestFlight → Run workflow**에서 `main`을 선택해 첫 실행을 시작합니다. 이후에는 `main`에 앱 변경을 푸시하면 자동으로 시작합니다. 여섯 Secret이 모두 비어 있으면 서명 없는 iPhone용 Release 아카이브를 검증합니다. 일부만 등록하면 실행 로그에 누락된 이름을 표시합니다.
 2. **Upload to App Store Connect for internal TestFlight** 단계가 성공하면 Apple의 빌드 처리가 끝나기를 기다립니다. 워크플로는 실행 번호와 재실행 횟수를 조합해 매 시도에 다른 빌드 번호를 사용합니다. [업로드 및 처리 안내](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 3. App Store Connect의 앱에서 **TestFlight → Internal Testing** 그룹을 만들고 본인 계정과 첫 빌드를 추가합니다. **Enable automatic distribution**을 켜면 이후 빌드가 같은 그룹에 전달됩니다. iPhone에서 초대를 열고 TestFlight 앱으로 설치합니다. [내부 테스터 및 자동 배포 설정](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)

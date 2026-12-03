@@ -56,8 +56,7 @@ function App() {
   const hash = useHashRoute();
 
   const [step, setStep] = useState<Step>("upload");
-  const [photos, setPhotos] = useState<PreparedPhotoUpload[]>([]);
-  const photo = photos[0] ?? null;
+  const [photo, setPhoto] = useState<PreparedPhotoUpload | null>(null);
   const [doc, setDoc] = useState<SkinDocument | null>(null);
   const [skinVersion, setSkinVersion] = useState(0);
   const [failure, setFailure] = useState<GenerationFailure | null>(null);
@@ -82,7 +81,7 @@ function App() {
   const resetToUpload = () => {
     setIsSample(false);
     setGeneratedOnDevice(false);
-    setPhotos([]);
+    setPhoto(null);
     setDoc(null);
     setFailure(null);
     setRetryCount(0);
@@ -102,7 +101,7 @@ function App() {
           setSkinVersion(0);
           setIsSample(false);
           setGeneratedOnDevice(false);
-          setPhotos([]);
+          setPhoto(null);
           setCapturedImage(null);
           setStep('preview');
           location.hash = '#/';
@@ -131,9 +130,9 @@ function App() {
               setSkinVersion(0);
               setStep("preview");
             }}
-            onPhotoSelected={(preparedPhotos) => {
+            onPhotoSelected={(preparedPhoto) => {
               setIsSample(false);
-              setPhotos(preparedPhotos);
+              setPhoto(preparedPhoto);
               setStep("quality");
             }}
           />
@@ -144,7 +143,7 @@ function App() {
         <QualityCheckPage
           photoDataUrl={photo.analysisDataUrl}
           onContinue={(corrected) => {
-            if (corrected) setPhotos(([ , ...references]) => [corrected, ...references]);
+            if (corrected) setPhoto(corrected);
             setStep("generating");
           }}
           onReselect={resetToUpload}
@@ -155,12 +154,9 @@ function App() {
         <GeneratingPage
           photoDataUrl={photo.generationDataUrl}
           analysisPhotoDataUrl={photo.analysisDataUrl}
-          referencePhotoDataUrls={photos
-            .slice(1)
-            .map((reference) => reference.analysisDataUrl)}
           onDone={(result) => {
             setDoc(new SkinDocument(result.canvas, result.features));
-            setPhotos([]);
+            setPhoto(null);
             setGeneratedOnDevice(result.onDevice);
             setSkinVersion(0);
             setStep("preview");

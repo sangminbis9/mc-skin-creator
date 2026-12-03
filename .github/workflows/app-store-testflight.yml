@@ -18,7 +18,7 @@ concurrency:
 jobs:
   testflight:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     environment: testflight
     defaults:
@@ -62,10 +62,19 @@ jobs:
           cache: npm
           cache-dependency-path: app-store/package-lock.json
 
-      - name: Check Xcode and distribution options
+      - name: Verify Xcode 27 and iOS 27 SDK or later
         run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          xcode_version=$(xcodebuild -version)
+          ios_sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          printf '%s\niOS SDK: %s\n' "$xcode_version" "$ios_sdk"
+          xcode_major=$(awk '/^Xcode / { split($2, version, "."); print version[1]; exit }' <<< "$xcode_version")
+          ios_sdk_major=${ios_sdk%%.*}
+          if [[ ! $xcode_major =~ ^[0-9]+$ || ! $ios_sdk_major =~ ^[0-9]+$ ]] ||
+            (( xcode_major < 27 || ios_sdk_major < 27 )); then
+            echo "::error::TestFlight builds require Xcode 27 and the iOS 27 SDK or later."
+            exit 1
+          fi
+
           help=$(xcodebuild -help 2>&1)
           for option in app-store-connect testFlightInternalTestingOnly authenticationKeyPath; do
             if ! grep -Fq "$option" <<< "$help"; then

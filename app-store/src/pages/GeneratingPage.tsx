@@ -15,14 +15,12 @@ export interface GenerationFailure {
 interface Props {
   photoDataUrl: string;
   analysisPhotoDataUrl: string;
-  referencePhotoDataUrls?: string[];
   onDone: (result: GeneratedSkin) => void;
   onFail: (failure: GenerationFailure) => void;
 }
-export function GeneratingPage({ photoDataUrl, analysisPhotoDataUrl, referencePhotoDataUrls = [], onDone, onFail }: Props) {
+export function GeneratingPage({ photoDataUrl, analysisPhotoDataUrl, onDone, onFail }: Props) {
   const { t } = useLanguage();
   const [seconds, setSeconds] = useState(0);
-  const referenceKey = JSON.stringify(referencePhotoDataUrls);
   useEffect(() => generationScreenWake.acquire(), []);
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds(s => s + 1), 1000);
@@ -32,7 +30,7 @@ export function GeneratingPage({ photoDataUrl, analysisPhotoDataUrl, referencePh
     let cancelled = false;
     void (async () => {
       try {
-        const result = await generateEditableSkin(photoDataUrl, analysisPhotoDataUrl, JSON.parse(referenceKey));
+        const result = await generateEditableSkin(photoDataUrl, analysisPhotoDataUrl, []);
         if (!cancelled) onDone(result);
       } catch (error) {
         if (cancelled) return;
@@ -56,7 +54,7 @@ export function GeneratingPage({ photoDataUrl, analysisPhotoDataUrl, referencePh
     return () => { cancelled = true; };
     // callbacks are controlled by the parent flow; don't resubmit on a parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoDataUrl, analysisPhotoDataUrl, referenceKey]);
+  }, [photoDataUrl, analysisPhotoDataUrl]);
   return <div className="px-screen px-screen--center">
     <h1 className="px-title">{t("generation.title")}<br />{t("generation.titleAccent")}</h1>
     <p className="px-subtitle">{t("generation.subtitle")}</p>

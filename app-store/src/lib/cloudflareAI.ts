@@ -16,7 +16,7 @@ const inFlightGenerations = new Map<string, Promise<GenerateResponse>>();
 // Never persist photographs, requests, or analysis. Bump revision with a new
 // presentation release; expiry also bounds reuse across Worker-only releases.
 const completedGenerations = new Map<string, { expires: number; result: GenerateResponse }>();
-const REUSE_KEY = "skin-studio-ios:completed:v7";
+const REUSE_KEY = "skin-studio-ios:completed:v8";
 let reuseLoaded = false;
 
 export function clearGenerationCache(): void {
@@ -27,6 +27,7 @@ export function clearGenerationCache(): void {
   localStorage.removeItem("skin-studio-ios:completed:v4");
   localStorage.removeItem("skin-studio-ios:completed:v5");
   localStorage.removeItem("skin-studio-ios:completed:v6");
+  localStorage.removeItem("skin-studio-ios:completed:v7");
   completedGenerations.clear();
   reuseLoaded = true;
 }
